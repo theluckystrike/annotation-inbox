@@ -1,6 +1,6 @@
 /* global __PRO_BUILD__ -- esbuild defines this build flag (src/flags.d.ts) */
-import { PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
-import { sponsorsSettingItems } from './license/github-obsidian';
+import { PluginSettingTab, type SettingDefinitionItem, type Setting } from 'obsidian';
+import { sponsorsSettingItems, proNoticeKind, renderProValueCard } from './license/github-obsidian';
 import { DEFAULT_FOLDER, DEFAULT_PROPERTIES, DEFAULT_TEMPLATE, normalizeFolder, normalizeProperties, normalizeTemplate, normalizeUser, renderFileName } from './logic';
 import { PRO_UI } from './pro';
 import type AnnotationInboxPlugin from './main';
@@ -71,6 +71,7 @@ export class AnnotationInboxSettingTab extends PluginSettingTab {
 	productSettingDefinitions(): SettingDefinitionItem[] {
 		const example = renderFileName(this.plugin.settings.template, SAMPLE);
 		return [
+			{ name: 'Pro catalog value', visible: () => !this.plugin.pro || proNoticeKind(this.plugin.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'annotation-inbox', surface: 'settings', detail: PRO_UI.proSummary }); } },
 			...(__PRO_BUILD__ && this.plugin.pro ? sponsorsSettingItems(this.plugin.pro, PRO_UI) : []),
 			{
 				name: 'Hypothesis developer token',

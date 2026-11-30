@@ -4,7 +4,7 @@
 		"type": "git",
 		"url": "theluckystrike/annotation-inbox.git"
 	},
-	"version": "1.2.1",
+	"version": "1.2.2",
 	"private": true,
 	"description": "Pull your Hypothesis web highlights, page notes and tags into your vault as one note per page, with incremental resync that skips duplicates and never recreates notes you deleted. Unofficial, not made by Hypothesis.",
 	"main": "main.js",
@@ -35,7 +35,7 @@
 		"@wdio/mocha-framework": "^9.32.0",
 		"esbuild": "^0.28.2",
 		"eslint": "^9.39.5",
-		"eslint-plugin-obsidianmd": "^0.4.2",
+		"eslint-plugin-obsidianmd": "^0.6.0",
 		"globals": "^17.13.0",
 		"happy-dom": "^20.14.6",
 		"jiti": "^2.7.0",
