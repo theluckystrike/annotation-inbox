@@ -48,7 +48,8 @@ export const MAX_WAIT_MS = 120_000;
 
 const fail = (kind: FailKind, status: number, message: string, waitMs = 0): Reply<never> => ({ ok: false, kind, status, waitMs, message });
 
-const header = (h: Record<string, string>, name: string): string | null => {
+const header = (h: Record<string, string> | null | undefined, name: string): string | null => {
+	if (!h || typeof h !== 'object') return null;
 	const key = Object.keys(h).find((k) => k.toLowerCase() === name);
 	return key === undefined ? null : (h[key] ?? null);
 };

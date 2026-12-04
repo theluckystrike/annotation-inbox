@@ -71,6 +71,7 @@ export default class AnnotationInboxPlugin extends Plugin {
 			bindPro(pro);
 			this.register(pro.onChange(() => this.settingTab?.update()));
 			this.app.workspace.onLayoutReady(() => {
+				if (this.disposed) return;
 				void pro.refresh();
 				this.registerInterval(window.setInterval(() => void pro.refresh(), PRO_TICK_MS));
 			});
@@ -87,7 +88,12 @@ export default class AnnotationInboxPlugin extends Plugin {
 	onunload(): void {
 		this.disposed = true;
 		this.service.dispose();
-		if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
+		if (this.saveTimer !== null) {
+			window.clearTimeout(this.saveTimer);
+			this.saveTimer = null;
+		}
+		this.settingTab = null;
+		this.pro = null;
 		this.stopOwner();
 		void this.retire().catch((error: unknown) => this.saveFailed(error));
 		resetPro();
@@ -206,6 +212,7 @@ export default class AnnotationInboxPlugin extends Plugin {
 	}
 
 	forgetDeleted(): void {
+		if (this.disposed) return;
 		const n = this.service.forgetDeleted();
 		new Notice(`Annotation inbox: forgot ${n} deleted ${n === 1 ? 'note' : 'notes'}.`);
 		this.settingTab?.update();

@@ -45,20 +45,24 @@ export interface SyncState {
 
 export const emptyState = (): SyncState => ({ cursor: null, cursorUser: '', pages: {}, deleted: [], lastSync: null });
 
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 /** Fills gaps and drops bad values from saved data. */
 export function normalizeState(saved: unknown): SyncState {
-	const s = (typeof saved === 'object' && saved !== null ? saved : {}) as Partial<Record<keyof SyncState, unknown>>;
+	const s = (typeof saved === 'object' && saved !== null && !Array.isArray(saved) ? saved : {}) as Partial<Record<keyof SyncState, unknown>>;
 	const pages: SyncState['pages'] = {};
-	if (typeof s.pages === 'object' && s.pages !== null) {
+	if (typeof s.pages === 'object' && s.pages !== null && !Array.isArray(s.pages)) {
 		for (const [k, v] of Object.entries(s.pages as Record<string, unknown>)) {
-			const path = typeof v === 'object' && v !== null ? (v as { path?: unknown }).path : null;
-			if (typeof path === 'string' && path !== '') {
+			if (k === '' || UNSAFE_KEYS.has(k)) continue;
+			const rawPath = typeof v === 'object' && v !== null ? (v as { path?: unknown }).path : null;
+			const path = typeof rawPath === 'string' ? rawPath.replace(/^\uFEFF/, '').replace(/\\/g, '/').trim() : '';
+			if (path !== '') {
 				pages[k] = { path };
 				if ((v as { metadataPending?: unknown }).metadataPending === true) pages[k].metadataPending = true;
 			}
 		}
 	}
-	const deleted = Array.isArray(s.deleted) ? (s.deleted as unknown[]).filter((d): d is string => typeof d === 'string').slice(-MAX_DELETED) : [];
+	const deleted = Array.isArray(s.deleted) ? (s.deleted as unknown[]).filter((d): d is string => typeof d === 'string' && d !== '').slice(-MAX_DELETED) : [];
 	return {
 		cursor: typeof s.cursor === 'string' && s.cursor !== '' ? s.cursor : null,
 		cursorUser: typeof s.cursorUser === 'string' ? s.cursorUser : '',
@@ -147,21 +151,29 @@ export class SyncService {
 
 	/** A note of ours was deleted: remember the page so that it is not made again. */
 	noteDeleted(path: string): void {
+		let changed = false;
 		for (const [key, rec] of Object.entries(this.state.pages)) {
 			if (rec.path !== path && !rec.path.startsWith(`${path}/`)) continue;
 			delete this.state.pages[key];
 			if (!this.state.deleted.includes(key)) this.state.deleted.push(key);
+			changed = true;
 		}
-		this.deps.save();
+		if (changed) this.deps.save();
 	}
 
 	/** A note or a folder of ours moved: follow it. */
 	noteRenamed(oldPath: string, newPath: string): void {
+		let changed = false;
 		for (const rec of Object.values(this.state.pages)) {
-			if (rec.path === oldPath) rec.path = newPath;
-			else if (rec.path.startsWith(`${oldPath}/`)) rec.path = `${newPath}${rec.path.slice(oldPath.length)}`;
+			if (rec.path === oldPath) {
+				rec.path = newPath;
+				changed = true;
+			} else if (rec.path.startsWith(`${oldPath}/`)) {
+				rec.path = `${newPath}${rec.path.slice(oldPath.length)}`;
+				changed = true;
+			}
 		}
-		this.deps.save();
+		if (changed) this.deps.save();
 	}
 
 	/** Makes the plugin forget which notes you deleted. The next sync can make them again. */

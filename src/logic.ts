@@ -167,11 +167,12 @@ const RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 
 /** A file name that is safe on desktop and phone and cannot break a link: no path characters, no # ^ [ ], no reserved names. */
 export function sanitizeFileName(raw: string, max: number = MAX_NAME): string {
-	let s = Array.from(raw.normalize('NFC'), (c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? ' ' : c)).join('');
+	const safeMax = Number.isFinite(max) ? Math.max(1, Math.floor(max)) : MAX_NAME;
+	let s = Array.from(raw.replace(/^\uFEFF/, '').normalize('NFC'), (c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? ' ' : c)).join('');
 	s = s.replace(/[:|]/g, ' - ').replace(/[\\/*?"<>#^[\]]/g, ' ');
 	s = s.replace(/\s+/g, ' ').replace(/ -(?: -)+ /g, ' - ');
 	s = s.replace(/^(?:\s*-\s+)+|(?:\s+-\s*)+$/g, '').replace(/^[\s.]+|[\s.]+$/g, '');
-	s = Array.from(s).slice(0, Math.max(1, max)).join('').replace(/[\s.]+$/g, '');
+	s = Array.from(s).slice(0, safeMax).join('').replace(/[\s.]+$/g, '');
 	if (s === '') return 'Untitled';
 	return RESERVED.test(s) ? `_${s}` : s;
 }
@@ -211,6 +212,7 @@ export function uniqueName(base: string, isTaken: (name: string) => boolean, has
 /** Folder path with no leading or trailing slash, no "." or ".." part and no character that a folder name cannot hold. */
 export function normalizeFolder(raw: string): string {
 	return raw
+		.replace(/^\uFEFF/, '')
 		.replace(/\\/g, '/')
 		.split('/')
 		.map((p) => p.replace(/[:*?"<>|#^[\]]/g, '').trim())
@@ -238,13 +240,15 @@ export function normalizeUser(raw: string): string {
 
 /** Query string of one search request: your annotations, oldest update first, after the cursor. */
 export function searchQuery(user: string, searchAfter: string | null, limit: number): string {
-	const parts = [`user=${encodeURIComponent(user)}`, 'sort=updated', 'order=asc', `limit=${Math.min(200, Math.max(1, Math.floor(limit)))}`];
+	const safeLimit = Number.isFinite(limit) ? Math.min(200, Math.max(1, Math.floor(limit))) : 200;
+	const parts = [`user=${encodeURIComponent(user)}`, 'sort=updated', 'order=asc', `limit=${safeLimit}`];
 	if (searchAfter) parts.push(`search_after=${encodeURIComponent(searchAfter)}`);
 	return parts.join('&');
 }
 
 /** The cursor moved back by at least ms, in the format of the API. A text that is not a time is returned as it is. */
 export function rewindCursor(cursor: string, ms: number): string {
+	if (!Number.isFinite(ms) || ms < 0) return cursor;
 	const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?$/.exec(cursor);
 	if (!m) return cursor;
 	const t = Date.parse(`${m[1] ?? ''}${m[2] ?? 'Z'}`);
@@ -297,8 +301,10 @@ const noHeading = (s: string): string =>
 /** One annotation as a block. The first line is the marker that the next sync uses to find the block again. */
 export function renderBlock(a: Annotation): string {
 	const lines = [`<!-- ai:${a.id} ${a.updated} -->`];
-	if (a.quote.trim() !== '') lines.push(...noComment(a.quote.trim()).split(/\r?\n/).map((l) => `> ${l}`.trimEnd()), '');
-	if (a.text.trim() !== '') lines.push(noHeading(noComment(a.text.trim()).replace(/\r\n/g, '\n')), '');
+	const quote = a.quote.replace(/^\uFEFF/, '').trim();
+	const text = a.text.replace(/^\uFEFF/, '').trim();
+	if (quote !== '') lines.push(...noComment(quote).split(/\r\n?|\n/).map((l) => `> ${l}`.trimEnd()), '');
+	if (text !== '') lines.push(noHeading(noComment(text).replace(/\r\n?/g, '\n')), '');
 	const tags = uniqTags(a.tags.map(tagText)).map((t) => `#${t}`);
 	const foot = [tags.join(' '), a.link === '' ? '' : `[Open on the page](${a.link})`].filter((p) => p !== '');
 	if (foot.length > 0) lines.push(foot.join(' · '));
@@ -398,7 +404,7 @@ export interface PropertyLine {
 /** The lines of the properties setting that are "name: value" with a valid name, at most 20, one line each. */
 export function parseProperties(raw: string): PropertyLine[] {
 	const out: PropertyLine[] = [];
-	for (const line of raw.split(/\r?\n/)) {
+	for (const line of raw.replace(/^\uFEFF/, '').split(/\r\n?|\n/)) {
 		const at = line.indexOf(':');
 		if (at < 0) continue;
 		const name = line.slice(0, at).trim();
